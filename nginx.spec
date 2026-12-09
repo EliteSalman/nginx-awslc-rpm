@@ -1,3 +1,4 @@
+
 %global debug_package %{nil}
 %global awslc_version 5.15.0
 %global acme_version 0.4.2
@@ -43,6 +44,7 @@ BuildRequires:  libzstd-devel
 BuildRequires:  make
 BuildRequires:  ninja-build
 BuildRequires:  pcre2-devel
+BuildRequires:  perl-interpreter
 BuildRequires:  rust
 BuildRequires:  systemd-rpm-macros
 BuildRequires:  zlib-devel
