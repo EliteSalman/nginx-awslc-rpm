@@ -27,7 +27,7 @@ Source7:        https://github.com/nginx-modules/ngx_cache_purge/archive/refs/ta
 Source10:       https://raw.githubusercontent.com/nginx/pkg-oss/master/rpm/SOURCES/nginx.conf
 Source11:       https://raw.githubusercontent.com/nginx/pkg-oss/master/rpm/SOURCES/nginx.default.conf
 Source20:       https://raw.githubusercontent.com/nginx/pkg-oss/master/rpm/SOURCES/nginx.service
-Source30:       https://raw.githubusercontent.com/nginx/pkg-oss/master/rpm/SOURCES/nginx.logrotate
+Source30:       https://raw.githubusercontent.com/nginx/pkg-oss/master/rpm/SOURCES/logrotate
 
 BuildRequires:  brotli-devel
 BuildRequires:  cargo
