@@ -1,4 +1,3 @@
-
 %global debug_package %{nil}
 %global awslc_version 5.15.0
 %global acme_version 0.4.2
@@ -183,6 +182,8 @@ export CARGO_HOME="%{_builddir}/.cargo"
 export OPENSSL_STATIC=1
 export OPENSSL_INCLUDE_DIR="${AWSLC_PREFIX}/include"
 export OPENSSL_LIB_DIR="${AWSLC_PREFIX}/lib"
+export BROTLI_INC="%{_includedir}"
+export BROTLI_LIB="%{_libdir}"
 
 ./configure \
     --prefix=%{_datadir}/nginx \
