@@ -1,7 +1,8 @@
 %global debug_package %{nil}
 %global awslc_version 5.15.0
 %global acme_version 0.4.2
-%global brotli_commit a71f9312c2deb28875acc7bacfdd5695a111aa53
+%global ngx_brotli_commit a71f9312c2deb28875acc7bacfdd5695a111aa53
+%global brotli_commit ed738e842d2fbdf2d6459e39267a633c4a9b2f5d
 %global headers_more_version 0.39
 %global zstd_version 0.1.1
 %global geoip2_version 3.4
@@ -9,7 +10,7 @@
 
 Name:           nginx
 Version:        1.31.10
-Release:        1%{?dist}
+Release:        2%{?dist}
 Summary:        High-performance HTTP server and reverse proxy built with AWS-LC
 License:        BSD-2-Clause AND Apache-2.0 AND ISC AND MIT
 URL:            https://nginx.org
@@ -18,7 +19,8 @@ Packager:       Salman Shafi <hello@salmanshafi.net>
 Source0:        https://nginx.org/download/nginx-%{version}.tar.gz
 Source1:        https://github.com/aws/aws-lc/archive/refs/tags/v%{awslc_version}.tar.gz
 Source2:        https://github.com/nginx/nginx-acme/archive/refs/tags/v%{acme_version}.tar.gz
-Source3:        https://github.com/google/ngx_brotli/archive/%{brotli_commit}.tar.gz
+Source3:        https://github.com/google/ngx_brotli/archive/%{ngx_brotli_commit}.tar.gz
+Source8:        https://github.com/google/brotli/archive/%{brotli_commit}.tar.gz
 Source4:        https://github.com/openresty/headers-more-nginx-module/archive/refs/tags/v%{headers_more_version}.tar.gz
 Source5:        https://github.com/tokers/zstd-nginx-module/archive/refs/tags/%{zstd_version}.tar.gz
 Source6:        https://github.com/leev/ngx_http_geoip2_module/archive/refs/tags/%{geoip2_version}.tar.gz
@@ -29,7 +31,6 @@ Source11:       https://raw.githubusercontent.com/nginx/pkg-oss/master/rpm/SOURC
 Source20:       https://raw.githubusercontent.com/nginx/pkg-oss/master/rpm/SOURCES/nginx.service
 Source30:       https://raw.githubusercontent.com/nginx/pkg-oss/master/rpm/SOURCES/logrotate
 
-BuildRequires:  brotli-devel
 BuildRequires:  cargo
 BuildRequires:  clang-devel
 BuildRequires:  cmake
@@ -150,7 +151,12 @@ Requires:       %{name}-mod-stream%{?_isa} = %{version}-%{release}
 Dynamic Stream module for MaxMind GeoIP2 (.mmdb) database lookups in NGINX.
 
 %prep
-%setup -q -a 1 -a 2 -a 3 -a 4 -a 5 -a 6 -a 7
+%setup -q -a 1 -a 2 -a 3 -a 4 -a 5 -a 6 -a 7 -a 8
+
+# ngx_brotli declares Brotli as a Git submodule. GitHub source archives
+# omit submodules, so restore the exact pinned submodule layout locally.
+mv brotli-%{brotli_commit} \
+    ngx_brotli-%{ngx_brotli_commit}/deps/brotli
 
 cp -p %{S:10} nginx.conf
 sed -i '/^pid /a include /usr/share/nginx/modules/*.conf;' nginx.conf
@@ -182,8 +188,6 @@ export CARGO_HOME="%{_builddir}/.cargo"
 export OPENSSL_STATIC=1
 export OPENSSL_INCLUDE_DIR="${AWSLC_PREFIX}/include"
 export OPENSSL_LIB_DIR="${AWSLC_PREFIX}/lib"
-export BROTLI_INC="%{_includedir}"
-export BROTLI_LIB="%{_libdir}"
 
 ./configure \
     --prefix=%{_datadir}/nginx \
@@ -224,7 +228,6 @@ export BROTLI_LIB="%{_libdir}"
     --with-http_v2_module \
     --with-http_v3_module \
     --with-http_xslt_module=dynamic \
-    --with-pcre \
     --with-pcre-jit \
     --with-stream=dynamic \
     --with-stream_realip_module \
@@ -232,12 +235,12 @@ export BROTLI_LIB="%{_libdir}"
     --with-stream_ssl_preread_module \
     --with-threads \
     --add-dynamic-module=nginx-acme-%{acme_version} \
-    --add-dynamic-module=ngx_brotli-%{brotli_commit} \
+    --add-dynamic-module=ngx_brotli-%{ngx_brotli_commit} \
     --add-dynamic-module=headers-more-nginx-module-%{headers_more_version} \
     --add-dynamic-module=zstd-nginx-module-%{zstd_version} \
     --add-dynamic-module=ngx_http_geoip2_module-%{geoip2_version} \
     --add-dynamic-module=ngx_cache_purge-%{cache_purge_version} \
-    --with-cc-opt="%{optflags} -fPIC $(pcre2-config --cflags) -I${AWSLC_PREFIX}/include" \
+    --with-cc-opt="%{optflags} -fno-lto -fPIC $(pcre2-config --cflags) -I${AWSLC_PREFIX}/include" \
     --with-ld-opt="%{__global_ldflags} -pie -L${AWSLC_PREFIX}/lib -lstdc++ -Wl,-E"
 
 %make_build
@@ -310,11 +313,8 @@ exit 0
 %post
 %systemd_post nginx.service
 
-if [ -x /usr/sbin/getsebool ]; then
-    setsebool -P httpd_can_network_connect on
-fi
 if [ -x /usr/sbin/semanage ]; then
-    semanage port --add --type http_port_t --proto udp 443 2> /dev/null || :
+    semanage port -a -t http_port_t -p udp 443 2>/dev/null || :
 fi
 if [ -x /usr/sbin/restorecon ]; then
     restorecon -R %{_sbindir}/nginx %{_sysconfdir}/nginx %{_datadir}/nginx %{_libdir}/nginx %{_localstatedir}/log/nginx %{_localstatedir}/lib/nginx || :
@@ -328,7 +328,7 @@ fi
 
 if [ $1 -eq 0 ]; then
     if [ -x /usr/sbin/semanage ]; then
-        semanage port --delete --type http_port_t --proto udp 443 2> /dev/null || :
+        semanage port -d -t http_port_t -p udp 443 2>/dev/null || :
     fi
 fi
 
@@ -414,5 +414,10 @@ fi
 %{_datadir}/nginx/modules/60-mod-stream-geoip2.conf
 
 %changelog
+* Sat Dec 19 2026 Salman Shafi <hello@salmanshafi.net> - 1.31.10-2
+- Include the exact ngx_brotli Brotli submodule source in the RPM build.
+- Use a pinned ngx_brotli commit and avoid relying on Git submodules or network access.
+- Remove obsolete system Brotli build dependency and avoid changing the global SELinux boolean.
+
 * Wed Dec 09 2026 Salman Shafi <hello@salmanshafi.net> - 1.31.10-1
 - Build NGINX Mainline 1.31.10 with AWS-LC 5.15.0, Control API, JSON module, ACME 0.4.2, Brotli, Zstd, GeoIP2 (HTTP & Stream), cache_purge, and headers-more using upstream pkg-oss unit, logrotate, and config sources.
